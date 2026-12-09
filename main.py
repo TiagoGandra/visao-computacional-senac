@@ -5,17 +5,9 @@ import mediapipe as mp
 # variaveis
 BRANCO = (255, 255, 255)
 JANELA = "diagnostico de folhas"
-frame = None
-
-def clicou(evento, x, y, flags, parametro):
-    if evento == cv.EVENT_LBUTTONDOWN:
-        hsv = cv.cvtColor(frame, cv.COLOR_BGR2HSV)
-        h, s, v = hsv[y, x]
-        print(f"x={x} y={y}  ->  H={h}  S={s}  V={v}")
+LADO = 80
 
 cam = cv.VideoCapture(0)
-cv.namedWindow(JANELA)
-cv.setMouseCallback(JANELA, clicou)
 
 while True:
 
@@ -25,17 +17,27 @@ while True:
         print("Nenhum frame encontrado")
 
     # inverte a imagem
-    cv.flip(frame,1)
+    frame = cv.flip(frame,1)
 
-    # calcula o centro do video e adiciona uma mira
+    # variaveis
     altura, largura = frame.shape[:2] # o frame.shape nos retorna x, y e cores; quando fazemos [:2] pegamos só o x e y e agregamos a altura e largura
     centro = (largura // 2, altura // 2)
+    cx, cy = centro
+
+    # mede o verde no meio
+    regiao = frame[cy - LADO:cy + LADO, cx - LADO:cx + LADO]
+    tom, saturacao, brilho = cv.split(cv.cvtColor(regiao, cv.COLOR_BGR2HSV))
+    verde = (tom >= 35) & (tom <=90) & (saturacao >= 40) & (brilho >= 40)
+    p_verde = 100* verde.mean()
+
+
+    # desenho da mira e escrita na tela
     cv.circle(frame, centro, 30, BRANCO, 2)
     cv.line(frame, (centro[0] - 30, centro[1]),(centro[0] + 30, centro[1]), BRANCO, 2)
     cv.line(frame, (centro[0], centro[1] - 30),(centro[0], centro[1] + 30), BRANCO, 2)
-
-    # adiciona texto no video
     cv.putText(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)
+    # probabilidade de ser verde:
+    cv.putText(frame, f"Verde: {p_verde:.0f}%", (20, altura // 2), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)
 
     cv.imshow(JANELA, frame)
 
