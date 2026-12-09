@@ -2,8 +2,20 @@ import cv2 as cv
 import numpy as np
 import mediapipe as mp
 
-cam = cv.VideoCapture(0)
+# variaveis
 BRANCO = (255, 255, 255)
+JANELA = "diagnostico de folhas"
+frame = None
+
+def clicou(evento, x, y, flags, parametro):
+    if evento == cv.EVENT_LBUTTONDOWN:
+        hsv = cv.cvtColor(frame, cv.COLOR_BGR2HSV)
+        h, s, v = hsv[y, x]
+        print(f"x={x} y={y}  ->  H={h}  S={s}  V={v}")
+
+cam = cv.VideoCapture(0)
+cv.namedWindow(JANELA)
+cv.setMouseCallback(JANELA, clicou)
 
 while True:
 
@@ -23,9 +35,9 @@ while True:
     cv.line(frame, (centro[0], centro[1] - 30),(centro[0], centro[1] + 30), BRANCO, 2)
 
     # adiciona texto no video
-    cv.putText(frame, "teste", ((largura // 2) - 30, 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)
+    cv.putText(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)
 
-    cv.imshow("diagnostico de folhas", frame)
+    cv.imshow(JANELA, frame)
 
     if cv.waitKey(1) & 0xFF == ord('q'):
         break
