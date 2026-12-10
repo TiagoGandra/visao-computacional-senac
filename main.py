@@ -14,6 +14,8 @@ LADO = 80
 MODELO = Path("magic_touch.tflite")
 URL_MODELO = ("https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/latest/magic_touch.tflite")
 LIMITE_SAUDAVEL = 85 # % minima de verde para a folha ser saudavel
+LIMITE_AMARELO = 15
+LIMITE_MANCHAS = 8
 
 def parece_folha(frame, objeto):
     """ Melhorar a detecção de objetos no centro da mira do magic touch para não identificar qualquer objeto e contornar ele.
@@ -46,7 +48,7 @@ def desenhar_painel(frame, p_verde, p_amarelo, p_mancha):
         nota_cor = AMARELO
     else:
         nota_cor = LARANJA
-        
+
     escrever(frame, "SAUDE DA FOLHA", (20, 38), 0.65)
     escrever(frame, f"{p_verde:.0f}%", (220, 40), 0.9, nota_cor, 2)
     linhas = (("Verde", p_verde, VERDE), ("Amarelo", p_amarelo, AMARELO), ("Manchas", p_mancha, MARROM))
@@ -55,6 +57,17 @@ def desenhar_painel(frame, p_verde, p_amarelo, p_mancha):
         escrever(frame, f"{nome} {porcentagem:.0f}%", (20, y + 13), 0.5)
         cv.rectangle(frame, (150, y), (150 + int(1.5 * porcentagem), y + 14), cor, -1)
         cv.rectangle(frame, (150, y), (300, y + 14), BRANCO, 1)
+
+def diagnosticar(p_verde, p_amarelo, p_mancha):
+    """Condicional em cima da porcentagem da fração de cor da folha"""
+    if p_verde >= LIMITE_SAUDAVEL and p_mancha < LIMITE_MANCHAS:
+        return [("Folha saudavel!", VERDE)]
+    avisos = []
+    if p_amarelo >= LIMITE_AMARELO:
+        avisos.append(("Amarelando: possível falta de nutriente", AMARELO))
+    if p_mancha >= LIMITE_MANCHAS: 
+        avisos.append(("Manchas: possível doença, fungo ou folha seca", LARANJA))
+    return avisos or [("Quase saudavel: fique de olho", BRANCO)]
 
 # Baixa o modelo para não ter que baixar ~6mb toda vez
 if not MODELO.exists():
@@ -121,7 +134,9 @@ with vision.InteractiveSegmenterLegacy.create_from_options(opcoes) as recortador
             contornos, _ = cv.findContours(folha.astype(np.uint8), cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
             cv.drawContours(frame, contornos, -1, BRANCO, 2)
             desenhar_painel(frame, p_verde, p_amarelo, p_mancha)
-
+            avisos = diagnosticar(p_verde, p_amarelo, p_mancha)
+            for i, (texto, cor) in enumerate(avisos):
+                escrever(frame, texto, (20, altura - 50 - 34 * i), 0.8, cor, 2)
         else: 
             escrever(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30))
 
