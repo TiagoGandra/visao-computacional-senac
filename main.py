@@ -113,7 +113,7 @@ with vision.InteractiveSegmenterLegacy.create_from_options(opcoes) as recortador
         if 1 <= tamanho <= 80 and parece_folha(frame, folha): # aqui identificamos se o objeto ocupa de 1% a 80% da imagem e se parece uma folha(pela cor)
             # Mapeia as cores convertendo BGR para HSV
             tom, saturacao, brilho = cv.split(cv.cvtColor(frame, cv.COLOR_BGR2HSV))
-            verde = (tom >= 35) & (tom <=90) & (saturacao >= 40) & (brilho >= 40)
+            verde = folha & (tom >= 35) & (tom <=90) & (saturacao >= 40) & (brilho >= 40)
             amarelo = folha & (tom >= 20) & (tom < 35) & (saturacao >= 60) & (brilho >= 80)
             mancha = folha & ~verde & ~amarelo 
 
