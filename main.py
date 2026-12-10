@@ -8,13 +8,12 @@ from mediapipe.tasks.python import BaseOptions, vision
 from mediapipe.tasks.python.components.containers.keypoint import NormalizedKeypoint
 
 # variaveis
-BRANCO = (255, 255, 255)
-PRETO = (0, 0, 0)
-VERDE, AMARELO, MARROM = (0, 200, 0), (0, 230, 255), (30, 70, 160) #BGR
+VERDE, AMARELO, MARROM, LARANJA, BRANCO, PRETO = (0, 200, 0), (0, 230, 255), (30, 70, 160), (0, 140, 255), (255, 255, 255), (0, 0, 0) #BGR
 JANELA = "diagnostico de folhas"
 LADO = 80
 MODELO = Path("magic_touch.tflite")
 URL_MODELO = ("https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/latest/magic_touch.tflite")
+LIMITE_SAUDAVEL = 85 # % minima de verde para a folha ser saudavel
 
 def parece_folha(frame, objeto):
     """ Melhorar a detecção de objetos no centro da mira do magic touch para não identificar qualquer objeto e contornar ele.
@@ -24,12 +23,11 @@ def parece_folha(frame, objeto):
     cor_de_folha = objeto & ((tom <= 90) | (tom >= 165)) & (saturacao >= 40) & (brilho >= 40)
     return cor_de_folha.sum() >= 0.75 * objeto.sum()
 
-def escrever(img, texto, posicao):
+def escrever(img, texto, posicao, tamanho = 0.8, cor = BRANCO, grossura=2):
     """ cv.putText com contorno preto para facil leitura"""
-    tamanho = 0.8
-    grossura = 2
-    for cor, grossura in ((PRETO, grossura + 3), (BRANCO, grossura)):
-        cv.putText(img, texto, posicao, cv.FONT_HERSHEY_SIMPLEX, tamanho, cor, grossura, cv.LINE_AA)
+
+    for c, g in ((PRETO, grossura + 3), (cor, grossura)):
+        cv.putText(img, texto, posicao, cv.FONT_HERSHEY_SIMPLEX, tamanho, c, g, cv.LINE_AA)
 
 def desenhar_mira(frame, altura, largura):
     centro = (largura // 2, altura //2)
@@ -37,6 +35,26 @@ def desenhar_mira(frame, altura, largura):
         cv.circle(frame, centro, 30, cor, grossura)
         cv.line(frame, (cx - 30, cy),(cx + 30, cy), cor, grossura)
         cv.line(frame, (cx, cy - 30),(cx, cy + 30), cor, grossura)
+
+def desenhar_painel(frame, p_verde, p_amarelo, p_mancha):
+    """ Caixa com nota de saúde (% de verde) e uma barra para cada cor."""
+    frame[10:140, 10:310] //= 3 # escurece o fundo da caixa, divide os numeros por 3, numeros menores são pixels mais escuros, dando efeito de escuro transparente
+
+    if p_verde >= LIMITE_SAUDAVEL:
+        nota_cor = VERDE
+    elif p_verde >= 50:
+        nota_cor = AMARELO
+    else:
+        nota_cor = LARANJA
+        
+    escrever(frame, "SAUDE DA FOLHA", (20, 38), 0.65)
+    escrever(frame, f"{p_verde:.0f}%", (220, 40), 0.9, nota_cor, 2)
+    linhas = (("Verde", p_verde, VERDE), ("Amarelo", p_amarelo, AMARELO), ("Manchas", p_mancha, MARROM))
+    for i, (nome, porcentagem, cor) in enumerate(linhas):
+        y = 58 + i * 26
+        escrever(frame, f"{nome} {porcentagem:.0f}%", (20, y + 13), 0.5)
+        cv.rectangle(frame, (150, y), (150 + int(1.5 * porcentagem), y + 14), cor, -1)
+        cv.rectangle(frame, (150, y), (300, y + 14), BRANCO, 1)
 
 # Baixa o modelo para não ter que baixar ~6mb toda vez
 if not MODELO.exists():
@@ -102,15 +120,13 @@ with vision.InteractiveSegmenterLegacy.create_from_options(opcoes) as recortador
             # Desenha o contorno branco da folha(objeto)
             contornos, _ = cv.findContours(folha.astype(np.uint8), cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
             cv.drawContours(frame, contornos, -1, BRANCO, 2)
-            texto = f"Verde: {p_verde:.0f}% Amarelo: {p_amarelo:.0f}% Manchas: {p_mancha:.0f}%"
-            escrever(frame, texto, (20, 400))
+            desenhar_painel(frame, p_verde, p_amarelo, p_mancha)
 
         else: 
-            escrever(frame, "Aponte uma folha para a mira", (20, altura - 30))
+            escrever(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30))
 
         # desenho da mira
         desenhar_mira(frame, altura, largura)
-        escrever(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30))
         
         cv.imshow(JANELA, frame)
 
