@@ -9,7 +9,7 @@ from mediapipe.tasks.python.components.containers.keypoint import NormalizedKeyp
 
 # variaveis
 BRANCO = (255, 255, 255)
-VERDE, AMARELO, MARROM = (0, 200, 0), (0, 230, 255), (30, 70, 160)
+VERDE, AMARELO, MARROM = (0, 200, 0), (0, 230, 255), (30, 70, 160) #BGR
 JANELA = "diagnostico de folhas"
 LADO = 80
 MODELO = Path("magic_touch.tflite")
@@ -19,8 +19,10 @@ URL_MODELO = ("https://storage.googleapis.com/mediapipe-models/interactive_segme
 if not MODELO.exists():
     print("Baixando o modelo magic touch")
     urllib.request.urlretrieve(URL_MODELO, MODELO)
+# configuração do segmentador: para cada pixel um número de 0 a 1
 opcoes = vision.InteractiveSegmenterLegacyOptions(base_options=BaseOptions(model_asset_path=str(MODELO)), output_confidence_masks=True)
 
+# Mira da IA(centro da tela) para recortar o objeto
 Regiao = vision.InteractiveSegmenterLegacyRegionOfInterest
 mira = Regiao(format=Regiao.Format.KEYPOINT, keypoint=NormalizedKeypoint(x=0.5, y=0.5))
 
@@ -43,44 +45,51 @@ with vision.InteractiveSegmenterLegacy.create_from_options(opcoes) as recortador
         altura, largura = frame.shape[:2] # o frame.shape nos retorna x, y e cores; quando fazemos [:2] pegamos só o x e y e agregamos a altura e largura
         centro = (largura // 2, altura // 2)
         cx, cy = centro # é o mesmo que centro[0](cx) e centro[1](cy)
-        quadrado = np.zeros((altura, largura), dtype=bool)
-        quadrado[cy - LADO:cy + LADO, cx - LADO:cx + LADO] = True
 
+        # mediapipe trabalha com RGB: salvamos o frame convertido de BGR para RGB na variavel
         rgb = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
         imagem = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        resultado = recortador.segment(imagem, mira)
+        resultado = recortador.segment(imagem, mira) # Segmenta(recorta) a folha que está na mira(image já em RGB)
+        # numera de 0 a 1 cada pixel do frame e o que for maior que 0.5 é identificado como folha
         confianca = resultado.confidence_masks[0].numpy_view()[:, :, 0]
-        cv.imshow("Mascara da IA", confianca)
+        folha = confianca > 0.5
+        total = folha.sum()
 
-        # Mapeia as cores convertendo BGR(RGB) para HSV
-        tom, saturacao, brilho = cv.split(cv.cvtColor(frame, cv.COLOR_BGR2HSV))
-        verde = (tom >= 35) & (tom <=90) & (saturacao >= 40) & (brilho >= 40)
-        amarelo = quadrado & (tom >= 20) & (tom < 35) & (saturacao >= 60) & (brilho >= 80)
-        mancha = quadrado & ~verde & ~amarelo 
+        if total > 0:
+            # Mapeia as cores convertendo BGR para HSV
+            tom, saturacao, brilho = cv.split(cv.cvtColor(frame, cv.COLOR_BGR2HSV))
+            verde = (tom >= 35) & (tom <=90) & (saturacao >= 40) & (brilho >= 40)
+            amarelo = folha & (tom >= 20) & (tom < 35) & (saturacao >= 60) & (brilho >= 80)
+            mancha = folha & ~verde & ~amarelo 
 
-        # Mede a proporção das cores no frame 
-        total = quadrado.sum()
-        p_verde = 100 * verde.sum() / total
-        p_amarelo = 100 * amarelo.sum() / total
-        p_mancha = 100 * mancha.sum() / total
+            # Mede a proporção das cores dentro do recorte da folha 
+            p_verde = 100 * verde.sum() / total
+            p_amarelo = 100 * amarelo.sum() / total
+            p_mancha = 100 * mancha.sum() / total
 
-        # Pinta o mapa colocando 40% do frame + 60% da pintura
-        if mostrar_mapa:
-            pintura = frame.copy()
-            pintura[verde] = VERDE
-            pintura[amarelo] = AMARELO
-            pintura[mancha] = MARROM
-            frame = cv.addWeighted(frame, 0.4, pintura, 0.6, 0)
+            # Pinta o mapa colocando 40% do frame + 60% da pintura
+            if mostrar_mapa:
+                pintura = frame.copy()
+                pintura[verde] = VERDE
+                pintura[amarelo] = AMARELO
+                pintura[mancha] = MARROM
+                frame = cv.addWeighted(frame, 0.4, pintura, 0.6, 0)
 
+            # Desenha o contorno branco da folha(objeto)
+            contornos, _ = cv.findContours(folha.astype(np.uint8), cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
+            cv.drawContours(frame, contornos, -1, BRANCO, 2)
+            texto = f"Verde: {p_verde:.0f}% Amarelo: {p_amarelo:.0f}% Manchas: {p_mancha:.0f}%"
+            cv.putText(frame, texto, (20, 400), cv.FONT_HERSHEY_SIMPLEX, 0.7, BRANCO, 2)
 
-        # desenho da mira, titulo superior e mapeamento das cores no quadrado
+        else: 
+            cv.putText(frame, "Aponte uma folha para a mira", (20, altura - 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)
+
+        # desenho da mira
         cv.circle(frame, centro, 30, BRANCO, 2)
         cv.line(frame, (cx - 30, cy),(cx + 30, cy), BRANCO, 2)
         cv.line(frame, (cx, cy - 30),(cx, cy + 30), BRANCO, 2)
-        cv.putText(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)
-        # probabilidade de ser verde:
-        texto = f"Verde: {p_verde:.0f}% Amarelo: {p_amarelo:.0f}% Manchas: {p_mancha:.0f}%"
-        cv.putText(frame, texto, (20, 400), cv.FONT_HERSHEY_SIMPLEX, 0.7, BRANCO, 2)
+        cv.putText(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)        
+        
         cv.imshow(JANELA, frame)
 
         if cv.waitKey(1) & 0xFF == ord('q'):
