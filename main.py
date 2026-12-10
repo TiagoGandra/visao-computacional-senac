@@ -15,6 +15,14 @@ LADO = 80
 MODELO = Path("magic_touch.tflite")
 URL_MODELO = ("https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/latest/magic_touch.tflite")
 
+def parece_folha(frame, objeto):
+    """ Melhorar a detecção de objetos no centro da mira do magic touch para não identificar qualquer objeto e contornar ele.
+        Vamos limitar o tamanho do objeto que o magic touch identifica e passar a cor esperada de uma folha
+    """
+    tom, saturacao, brilho = cv.split(cv.cvtColor(frame, cv.COLOR_BGR2HSV))
+    cor_de_folha = objeto & ((tom <= 90) | (tom >= 165)) & (saturacao >= 40) & (brilho >= 40)
+    return cor_de_folha.sum() >= 0.75 * objeto.sum()
+
 # Baixa o modelo para não ter que baixar ~6mb toda vez
 if not MODELO.exists():
     print("Baixando o modelo magic touch")
@@ -55,7 +63,8 @@ with vision.InteractiveSegmenterLegacy.create_from_options(opcoes) as recortador
         folha = confianca > 0.5
         total = folha.sum()
 
-        if total > 0:
+        tamanho = folha.mean() * 100 # a fração da imagem inteira que o objeto ocupa
+        if 1 <= tamanho <= 80 and parece_folha(frame, folha): # aqui identificamos se o objeto ocupa de 1% a 80% da imagem e se parece uma folha(pela cor)
             # Mapeia as cores convertendo BGR para HSV
             tom, saturacao, brilho = cv.split(cv.cvtColor(frame, cv.COLOR_BGR2HSV))
             verde = (tom >= 35) & (tom <=90) & (saturacao >= 40) & (brilho >= 40)
