@@ -9,6 +9,7 @@ from mediapipe.tasks.python.components.containers.keypoint import NormalizedKeyp
 
 # variaveis
 BRANCO = (255, 255, 255)
+PRETO = (0, 0, 0)
 VERDE, AMARELO, MARROM = (0, 200, 0), (0, 230, 255), (30, 70, 160) #BGR
 JANELA = "diagnostico de folhas"
 LADO = 80
@@ -22,6 +23,20 @@ def parece_folha(frame, objeto):
     tom, saturacao, brilho = cv.split(cv.cvtColor(frame, cv.COLOR_BGR2HSV))
     cor_de_folha = objeto & ((tom <= 90) | (tom >= 165)) & (saturacao >= 40) & (brilho >= 40)
     return cor_de_folha.sum() >= 0.75 * objeto.sum()
+
+def escrever(img, texto, posicao):
+    """ cv.putText com contorno preto para facil leitura"""
+    tamanho = 0.8
+    grossura = 2
+    for cor, grossura in ((PRETO, grossura + 3), (BRANCO, grossura)):
+        cv.putText(img, texto, posicao, cv.FONT_HERSHEY_SIMPLEX, tamanho, cor, grossura, cv.LINE_AA)
+
+def desenhar_mira(frame, altura, largura):
+    centro = (largura // 2, altura //2)
+    for cor, grossura in ((PRETO, 4), (BRANCO, 2)):
+        cv.circle(frame, centro, 30, cor, grossura)
+        cv.line(frame, (cx - 30, cy),(cx + 30, cy), cor, grossura)
+        cv.line(frame, (cx, cy - 30),(cx, cy + 30), cor, grossura)
 
 # Baixa o modelo para não ter que baixar ~6mb toda vez
 if not MODELO.exists():
@@ -88,22 +103,21 @@ with vision.InteractiveSegmenterLegacy.create_from_options(opcoes) as recortador
             contornos, _ = cv.findContours(folha.astype(np.uint8), cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
             cv.drawContours(frame, contornos, -1, BRANCO, 2)
             texto = f"Verde: {p_verde:.0f}% Amarelo: {p_amarelo:.0f}% Manchas: {p_mancha:.0f}%"
-            cv.putText(frame, texto, (20, 400), cv.FONT_HERSHEY_SIMPLEX, 0.7, BRANCO, 2)
+            escrever(frame, texto, (20, 400))
 
         else: 
-            cv.putText(frame, "Aponte uma folha para a mira", (20, altura - 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)
+            escrever(frame, "Aponte uma folha para a mira", (20, altura - 30))
 
         # desenho da mira
-        cv.circle(frame, centro, 30, BRANCO, 2)
-        cv.line(frame, (cx - 30, cy),(cx + 30, cy), BRANCO, 2)
-        cv.line(frame, (cx, cy - 30),(cx, cy + 30), BRANCO, 2)
-        cv.putText(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30), cv.FONT_HERSHEY_SIMPLEX, 0.8, BRANCO, 2)        
+        desenhar_mira(frame, altura, largura)
+        escrever(frame, "Aponte uma folha para a mira", ((largura // 2) - 150, 30))
         
         cv.imshow(JANELA, frame)
 
-        if cv.waitKey(1) & 0xFF == ord('q'):
+        tecla = cv.waitKey(1) & 0xff
+        if tecla == ord('q'):
             break
-        if cv.waitKey(1) & 0xFF == ord('m'):
+        if tecla == ord('m'):
             mostrar_mapa = not mostrar_mapa
 
 cam.release()
